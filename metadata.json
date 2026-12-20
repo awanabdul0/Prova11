@@ -1,0 +1,6 @@
+{
+  "name": "ForzaLab",
+  "description": "App personale per palestra e calisthenics con catalogo esercizi, timer di recupero, storico locale, coach AI Gemini, importazione da TikTok e condivisione schede JSON.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
