@@ -20,7 +20,9 @@ jobs:
           java-version: "21"
 
       - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
+        with:
+          packages: "platform-tools platforms;android-37 build-tools;37.0.0"
 
       - name: Accetta licenze Android SDK
         run: yes | sdkmanager --licenses > /dev/null || true
