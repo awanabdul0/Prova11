@@ -1,9 +1,7 @@
 package com.example.ui.screens
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,26 +19,21 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Bolt
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.FitnessCenter
-import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -54,9 +47,10 @@ import com.example.data.model.ActiveWorkoutState
 import com.example.data.model.RoutineWithExercises
 import com.example.data.model.SessionWithSets
 import com.example.data.model.UserProfile
-import com.example.ui.components.ForzaPillBadge
-import com.example.ui.components.MetricStatCard
-import com.example.ui.components.SectionHeader
+import com.example.data.model.computeBadges
+import com.example.data.model.computeRankProgress
+import com.example.ui.components.GlassCard
+import com.example.ui.components.RankProgressCard
 import com.example.ui.theme.MonoFontFamily
 
 @Composable
@@ -75,17 +69,17 @@ fun DashboardScreen(
     onOpenShareRoutine: (RoutineWithExercises) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val totalSets = sessions.sumOf { it.session.completedSets }
-    val totalVolumeKg = sessions.sumOf { it.session.totalVolumeKg }.toInt()
+    val rankProgress = remember(profile.xp) { computeRankProgress(profile.xp) }
+    val unlockedCount = remember(profile) { computeBadges(profile).count { it.unlocked } }
 
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp),
+            .background(Color.Transparent),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // Top Header
+        // Minimal Glass Header
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -93,23 +87,6 @@ fun DashboardScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            text = "FORZALAB",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        ForzaPillBadge(
-                            text = "Profilo locale",
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            icon = Icons.Rounded.Lock
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         text = "Ciao, ${profile.name}",
                         style = MaterialTheme.typography.headlineLarge,
@@ -118,16 +95,16 @@ fun DashboardScreen(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "${profile.goal} • ${profile.level}",
+                        text = "Casa • Senza attrezzi",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
                     )
                 }
-                Surface(
+                GlassCard(
+                    cornerRadius = 99.dp,
+                    strong = true,
                     onClick = onOpenProfileShare,
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                     modifier = Modifier
                         .size(48.dp)
                         .testTag("profile_button")
@@ -135,27 +112,34 @@ fun DashboardScreen(
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = Icons.Rounded.Person,
-                            contentDescription = "Profilo e condivisione",
-                            tint = MaterialTheme.colorScheme.primary
+                            contentDescription = "Profilo e badge",
+                            tint = MaterialTheme.colorScheme.onSurface
                         )
                     }
                 }
             }
         }
 
-        // Hero Banner
+        // Sleek Rank & XP Glass Card
         item {
-            Surface(
+            RankProgressCard(
+                rankProgress = rankProgress,
+                onClick = onOpenProfileShare
+            )
+        }
+
+        // Hero Home Workout Card
+        item {
+            GlassCard(
+                cornerRadius = 22.dp,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(196.dp),
-                shape = RoundedCornerShape(24.dp),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                    .height(156.dp)
             ) {
                 Box(modifier = Modifier.fillMaxSize()) {
                     Image(
                         painter = painterResource(id = R.drawable.img_hero_training),
-                        contentDescription = "Studio allenamento ForzaLab",
+                        contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
                     )
@@ -165,9 +149,9 @@ fun DashboardScreen(
                             .background(
                                 Brush.horizontalGradient(
                                     colors = listOf(
-                                        Color(0xEB0B0D0E),
-                                        Color(0xB80B0D0E),
-                                        Color(0x330B0D0E)
+                                        Color(0xE8070A10),
+                                        Color(0xAA070A10),
+                                        Color(0x28070A10)
                                     )
                                 )
                             )
@@ -175,40 +159,40 @@ fun DashboardScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(20.dp),
+                            .padding(18.dp),
                         verticalArrangement = Arrangement.SpaceBetween
                     ) {
-                        ForzaPillBadge(
-                            text = if (activeWorkout?.isTestSandbox == true) "MODALITÀ TEST ATTIVA"
-                            else if (activeWorkout != null) "SESSIONE IN CORSO"
-                            else "PRONTO A SPINGERE",
-                            containerColor = if (activeWorkout?.isTestSandbox == true)
-                                MaterialTheme.colorScheme.secondaryContainer
-                            else MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
-                            contentColor = if (activeWorkout?.isTestSandbox == true)
-                                MaterialTheme.colorScheme.secondary
-                            else MaterialTheme.colorScheme.primary,
-                            icon = Icons.Rounded.Bolt
+                        Text(
+                            text = if (activeWorkout != null) "IN CORSO" else "OGGI • +15 XP / SERIE",
+                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFontFamily),
+                            color = MaterialTheme.colorScheme.primary
                         )
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(
-                                text = activeWorkout?.routineName
-                                    ?: routines.firstOrNull()?.routine?.name
-                                    ?: "Inizia il tuo allenamento",
-                                style = MaterialTheme.typography.headlineMedium,
-                                color = Color(0xFFF5F7F2),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = if (activeWorkout != null) {
-                                    "${activeWorkout.completedSetsCount}/${activeWorkout.totalSetsCount} serie completate"
-                                } else {
-                                    "$exerciseCount esercizi con tutorial, timer e coach AI in locale."
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Color(0xFFD0D7DA)
-                            )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.Bottom
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = activeWorkout?.routineName
+                                        ?: routines.firstOrNull()?.routine?.name
+                                        ?: "Allenamento",
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    color = Color(0xFFF4F7FB),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = if (activeWorkout != null) {
+                                        "${activeWorkout.completedSetsCount}/${activeWorkout.totalSetsCount} serie"
+                                    } else {
+                                        "$exerciseCount esercizi a casa"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = MonoFontFamily),
+                                    color = Color(0xFFC8D3E0)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
                             Button(
                                 onClick = {
                                     if (activeWorkout != null) onResumeWorkout()
@@ -228,10 +212,10 @@ fun DashboardScreen(
                                     contentDescription = null,
                                     modifier = Modifier.size(18.dp)
                                 )
-                                Spacer(modifier = Modifier.width(6.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
                                 Text(
-                                    text = if (activeWorkout != null) "Riprendi sessione" else "Avvia scheda",
-                                    style = MaterialTheme.typography.labelLarge
+                                    text = if (activeWorkout != null) "Riprendi" else "Avvia",
+                                    fontWeight = FontWeight.SemiBold
                                 )
                             }
                         }
@@ -240,56 +224,36 @@ fun DashboardScreen(
             }
         }
 
-        // Local Stats Grid
+        // Minimal Glass Stats Row
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                MetricStatCard(
-                    label = "SESSIONI",
-                    value = sessions.size.toString(),
-                    icon = Icons.Rounded.History,
-                    accentColor = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.weight(1f)
-                )
-                MetricStatCard(
-                    label = "SERIE",
-                    value = totalSets.toString(),
-                    icon = Icons.Rounded.CheckCircle,
-                    accentColor = MaterialTheme.colorScheme.secondary,
-                    modifier = Modifier.weight(1f)
-                )
-                MetricStatCard(
-                    label = "VOLUME KG",
-                    value = if (totalVolumeKg >= 1000) "%.1fk".format(totalVolumeKg / 1000.0) else totalVolumeKg.toString(),
-                    icon = Icons.Rounded.FitnessCenter,
-                    accentColor = MaterialTheme.colorScheme.tertiary,
-                    modifier = Modifier.weight(1f)
-                )
+                GlassStatTile(sessions.size.toString(), "Sessioni", Modifier.weight(1f))
+                GlassStatTile(profile.totalSetsCompleted.toString(), "Serie", Modifier.weight(1f))
+                GlassStatTile("$unlockedCount/8", "Badge", Modifier.weight(1f), onClick = onOpenProfileShare)
             }
         }
 
-        // Quick Tools Row
+        // Quick Glass Tools
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                QuickToolCard(
-                    title = "Da TikTok",
-                    subtitle = "Link o screenshot",
-                    icon = Icons.Rounded.VideoLibrary,
+                QuickGlassAction(
+                    title = "TikTok",
+                    subtitle = "Importa",
                     accentColor = MaterialTheme.colorScheme.secondary,
                     onClick = onOpenTikTok,
                     modifier = Modifier
                         .weight(1f)
                         .testTag("quick_tiktok_card")
                 )
-                QuickToolCard(
+                QuickGlassAction(
                     title = "Coach AI",
-                    subtitle = "Gemini integrato",
-                    icon = Icons.Rounded.AutoAwesome,
+                    subtitle = "Chiedi ora",
                     accentColor = MaterialTheme.colorScheme.primary,
                     onClick = onOpenCoach,
                     modifier = Modifier
@@ -299,42 +263,31 @@ fun DashboardScreen(
             }
         }
 
-        // Personal Routines
+        // Routines Header
         item {
-            SectionHeader(
-                title = "Le tue schede locali",
-                subtitle = "Salvate sul dispositivo • separate da link condivisi",
-                trailing = {
-                    Surface(
-                        onClick = onOpenProfileShare,
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        modifier = Modifier.testTag("manage_share_button")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Share,
-                                contentDescription = "Condividi o importa",
-                                modifier = Modifier.size(16.dp),
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                            Text(
-                                text = "Importa",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                    }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Schede",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+                TextButton(
+                    onClick = onOpenProfileShare,
+                    modifier = Modifier
+                        .height(48.dp)
+                        .testTag("manage_share_button")
+                ) {
+                    Text("Badge", color = MaterialTheme.colorScheme.primary)
                 }
-            )
+            }
         }
 
         items(routines, key = { it.routine.id }) { item ->
-            RoutineHomeCard(
+            RoutineGlassCard(
                 routineWithExercises = item,
                 onStart = { onStartRoutine(item) },
                 onShare = { onOpenShareRoutine(item) }
@@ -344,168 +297,134 @@ fun DashboardScreen(
 }
 
 @Composable
-private fun QuickToolCard(
-    title: String,
-    subtitle: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    accentColor: Color,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
+private fun GlassStatTile(
+    value: String,
+    label: String,
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null
 ) {
-    Surface(
+    GlassCard(
+        cornerRadius = 16.dp,
+        onClick = onClick,
         modifier = modifier
-            .clip(RoundedCornerShape(18.dp))
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
-        Row(
-            modifier = Modifier.padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        Column(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .background(accentColor.copy(alpha = 0.14f), RoundedCornerShape(12.dp)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = title,
-                    tint = accentColor,
-                    modifier = Modifier.size(22.dp)
-                )
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleLarge.copy(
+                    fontFamily = MonoFontFamily,
+                    fontWeight = FontWeight.Bold
+                ),
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1
+            )
         }
     }
 }
 
 @Composable
-private fun RoutineHomeCard(
+private fun QuickGlassAction(
+    title: String,
+    subtitle: String,
+    accentColor: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    GlassCard(
+        cornerRadius = 16.dp,
+        onClick = onClick,
+        modifier = modifier
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(20.dp)
+                    .height(3.dp)
+                    .background(accentColor, RoundedCornerShape(99.dp))
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
+private fun RoutineGlassCard(
     routineWithExercises: RoutineWithExercises,
     onStart: () -> Unit,
     onShare: () -> Unit
 ) {
     val routine = routineWithExercises.routine
-    Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    GlassCard(
+        cornerRadius = 18.dp,
+        onClick = onStart,
         modifier = Modifier.fillMaxWidth()
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+        Row(
+            modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        ForzaPillBadge(
-                            text = routine.focusTag,
-                            containerColor = MaterialTheme.colorScheme.primaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                        if (routine.isSharedOrigin) {
-                            ForzaPillBadge(
-                                text = "Importata",
-                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = routine.name,
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    if (routine.description.isNotBlank()) {
-                        Text(
-                            text = routine.description,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
+                Text(
+                    text = routine.name,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "${routine.focusTag}  •  ${routineWithExercises.items.size} es  •  ${routine.estimatedMinutes} min",
+                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = MonoFontFamily),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1
+                )
             }
-            Text(
-                text = "${routineWithExercises.items.size} esercizi  •  ~${routine.estimatedMinutes} min",
-                style = MaterialTheme.typography.labelMedium.copy(fontFamily = MonoFontFamily),
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            IconButton(onClick = onShare) {
+                Icon(
+                    imageVector = Icons.Rounded.Share,
+                    contentDescription = "Condividi",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(19.dp)
+                )
+            }
+            Surface(
+                onClick = onStart,
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(48.dp)
             ) {
-                Button(
-                    onClick = onStart,
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary
-                    ),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp)
-                ) {
+                Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = Icons.Rounded.PlayArrow,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
+                        contentDescription = "Avvia ${routine.name}",
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.size(22.dp)
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Allena", fontWeight = FontWeight.SemiBold)
-                }
-                Surface(
-                    onClick = onShare,
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                    modifier = Modifier.height(48.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Share,
-                            contentDescription = "Esporta scheda",
-                            tint = MaterialTheme.colorScheme.secondary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Text(
-                            text = "JSON",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
                 }
             }
         }

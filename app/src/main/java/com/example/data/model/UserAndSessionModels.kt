@@ -2,12 +2,18 @@ package com.example.data.model
 
 data class UserProfile(
     val name: String = "Atleta",
-    val goal: String = "Forza & Calisthenics",
+    val goal: String = "Forza a casa",
     val level: String = "Intermedio",
-    val defaultRestSeconds: Int = 75,
+    val defaultRestSeconds: Int = 60,
     val vibrationEnabled: Boolean = true,
     val soundEnabled: Boolean = true,
-    val darkTheme: Boolean = true
+    val darkTheme: Boolean = true,
+    val xp: Int = 0,
+    val totalSetsCompleted: Int = 0,
+    val totalWorkoutsCompleted: Int = 0,
+    val pushUpSetsCompleted: Int = 0,
+    val coreSetsCompleted: Int = 0,
+    val legSetsCompleted: Int = 0
 )
 
 /**

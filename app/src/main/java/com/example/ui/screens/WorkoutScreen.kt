@@ -31,6 +31,7 @@ import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.Timer
@@ -64,13 +65,23 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.example.data.model.ActiveExerciseState
 import com.example.data.model.ActiveWorkoutState
+import com.example.data.model.Difficulty
+import com.example.data.model.ExerciseCategory
 import com.example.data.model.ExerciseEntity
 import com.example.data.model.RoutineWithExercises
+import com.example.data.model.XP_PER_SET
+import com.example.data.model.XP_WORKOUT_BONUS
 import com.example.data.model.SessionWithSets
+import com.example.data.model.encodeStringList
 import com.example.ui.components.ForzaPillBadge
 import com.example.ui.components.RestTimerRing
+import com.example.ui.demo.ExerciseLiveDemoCard
+import com.example.ui.demo.MuscleAnatomy3DCard
+import com.example.ui.demo.MuscleAnatomyResolver
 import com.example.ui.theme.MonoFontFamily
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -100,44 +111,35 @@ fun WorkoutScreen(
     var selectedTab by remember { mutableIntStateOf(0) } // 0 = Sessione/Timer, 1 = Storico
     var showAddExerciseDialog by remember { mutableStateOf(false) }
     var showFinishDialog by remember { mutableStateOf(false) }
+    var demoExercise by remember { mutableStateOf<ExerciseEntity?>(null) }
     var sessionNotes by remember { mutableStateOf("") }
 
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(androidx.compose.ui.graphics.Color.Transparent)
     ) {
-        // Header + Sub-tabs
-        Column(
+        // Minimal Sub-tabs
+        SingleChoiceSegmentedButtonRow(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
-            Text(
-                text = "ALLENAMENTO",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary
-            )
-            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                SegmentedButton(
-                    selected = selectedTab == 0,
-                    onClick = { selectedTab = 0 },
-                    shape = SegmentedButtonDefaults.itemShape(0, 2),
-                    icon = { Icon(Icons.Rounded.Timer, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                    modifier = Modifier.testTag("workout_tab_session")
-                ) {
-                    Text("Sessione & Timer")
-                }
-                SegmentedButton(
-                    selected = selectedTab == 1,
-                    onClick = { selectedTab = 1 },
-                    shape = SegmentedButtonDefaults.itemShape(1, 2),
-                    icon = { Icon(Icons.Rounded.History, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                    modifier = Modifier.testTag("workout_tab_history")
-                ) {
-                    Text("Storico (${sessions.size})")
-                }
+            SegmentedButton(
+                selected = selectedTab == 0,
+                onClick = { selectedTab = 0 },
+                shape = SegmentedButtonDefaults.itemShape(0, 2),
+                modifier = Modifier.testTag("workout_tab_session")
+            ) {
+                Text("Sessione")
+            }
+            SegmentedButton(
+                selected = selectedTab == 1,
+                onClick = { selectedTab = 1 },
+                shape = SegmentedButtonDefaults.itemShape(1, 2),
+                modifier = Modifier.testTag("workout_tab_history")
+            ) {
+                Text("Storico")
             }
         }
 
@@ -161,8 +163,8 @@ fun WorkoutScreen(
                 if (activeWorkout == null) {
                     item {
                         Text(
-                            text = "Scegli una scheda da iniziare",
-                            style = MaterialTheme.typography.titleLarge,
+                            text = "Schede",
+                            style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onBackground
                         )
                     }
@@ -207,9 +209,7 @@ fun WorkoutScreen(
                                 .fillMaxWidth()
                                 .height(48.dp)
                         ) {
-                            Icon(Icons.Rounded.Add, contentDescription = null)
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Allenamento libero (aggiungi esercizio)")
+                            Text("Allenamento libero")
                         }
                     }
                 } else {
@@ -268,7 +268,7 @@ fun WorkoutScreen(
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
-                                    text = "${activeWorkout.completedSetsCount}/${activeWorkout.totalSetsCount} serie  •  Volume: ${activeWorkout.totalVolumeKg.toInt()} kg",
+                                    text = "${activeWorkout.completedSetsCount}/${activeWorkout.totalSetsCount} serie  •  +${activeWorkout.completedSetsCount * 15} XP",
                                     style = MaterialTheme.typography.labelMedium.copy(fontFamily = MonoFontFamily),
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
@@ -290,7 +290,26 @@ fun WorkoutScreen(
                             onAddSet = { onAddSet(index) },
                             onUpdateSet = { setId, reps, kg -> onUpdateSetValues(index, setId, reps, kg) },
                             onToggleDone = { setId -> onToggleSetDone(index, setId) },
-                            onStartRest = { onStartTimer(ex.restSeconds) }
+                            onStartRest = { onStartTimer(ex.restSeconds) },
+                            onOpenDemo = {
+                                demoExercise = exercises.firstOrNull { it.id == ex.exerciseId }
+                                    ?: ExerciseEntity(
+                                        id = ex.exerciseId,
+                                        name = ex.name,
+                                        category = ExerciseCategory.IMPORTATI.name,
+                                        difficulty = Difficulty.INTERMEDIO.name,
+                                        equipment = "Senza attrezzi",
+                                        shortDescription = ex.note,
+                                        tutorialStepsJson = encodeStringList(emptyList()),
+                                        commonMistakesJson = encodeStringList(emptyList()),
+                                        primaryMusclesJson = encodeStringList(emptyList()),
+                                        secondaryMusclesJson = encodeStringList(emptyList()),
+                                        benefitsJson = encodeStringList(emptyList()),
+                                        defaultSets = ex.sets.size.coerceAtLeast(1),
+                                        defaultReps = ex.targetReps,
+                                        defaultRestSeconds = ex.restSeconds
+                                    )
+                            }
                         )
                     }
 
@@ -304,9 +323,7 @@ fun WorkoutScreen(
                                     .fillMaxWidth()
                                     .height(48.dp)
                             ) {
-                                Icon(Icons.Rounded.Add, contentDescription = null)
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Aggiungi esercizio alla sessione")
+                                Text("Aggiungi esercizio")
                             }
                             Button(
                                 onClick = { showFinishDialog = true },
@@ -317,12 +334,10 @@ fun WorkoutScreen(
                                 ),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(52.dp)
+                                    .height(50.dp)
                                     .testTag("finish_workout_button")
                             ) {
-                                Icon(Icons.Rounded.Check, contentDescription = null)
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text("Concludi allenamento", fontWeight = FontWeight.Bold)
+                                Text("Termina", fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -384,9 +399,10 @@ fun WorkoutScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
                         if (activeWorkout.isTestSandbox) {
-                            "Hai completato ${activeWorkout.completedSetsCount} serie di test. Vuoi solo chiudere il test o registrarlo nel tuo storico personale?"
+                            "Hai completato ${activeWorkout.completedSetsCount} serie di test. Vuoi chiudere o salvare nel tuo storico?"
                         } else {
-                            "Hai completato ${activeWorkout.completedSetsCount} serie per ${activeWorkout.totalVolumeKg.toInt()} kg di volume totale."
+                            val earned = activeWorkout.completedSetsCount * XP_PER_SET + XP_WORKOUT_BONUS
+                            "Hai completato ${activeWorkout.completedSetsCount} serie (+$earned XP con bonus sessione)."
                         }
                     )
                     OutlinedTextField(
@@ -426,6 +442,95 @@ fun WorkoutScreen(
                 }
             }
         )
+    }
+
+    demoExercise?.let { target ->
+        Dialog(
+            onDismissRequest = { demoExercise = null },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "DEMO TECNICA LIVE",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = target.name,
+                                style = MaterialTheme.typography.titleLarge,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                        IconButton(onClick = { demoExercise = null }) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Chiudi demo")
+                        }
+                    }
+                    var modalTab by remember(target.id) { mutableIntStateOf(0) }
+                    val activation = remember(target) { MuscleAnatomyResolver.fromExercise(target) }
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                        SegmentedButton(
+                            selected = modalTab == 0,
+                            onClick = { modalTab = 0 },
+                            shape = SegmentedButtonDefaults.itemShape(0, 2)
+                        ) { Text("Muscoli 3D") }
+                        SegmentedButton(
+                            selected = modalTab == 1,
+                            onClick = { modalTab = 1 },
+                            shape = SegmentedButtonDefaults.itemShape(1, 2)
+                        ) { Text("Demo live") }
+                    }
+                    if (modalTab == 0) {
+                        MuscleAnatomy3DCard(
+                            activation = activation,
+                            title = "Parti migliorate",
+                            stageHeight = 220.dp
+                        )
+                    } else {
+                        ExerciseLiveDemoCard(
+                            exercise = target,
+                            height = 240.dp
+                        )
+                    }
+                    if (target.tutorialSteps.isNotEmpty()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            target.tutorialSteps.take(3).forEachIndexed { idx, step ->
+                                Text(
+                                    text = "${idx + 1}. $step",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                    Button(
+                        onClick = { demoExercise = null },
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                    ) {
+                        Text("Torna all'allenamento")
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -524,7 +629,8 @@ private fun ActiveExerciseCard(
     onAddSet: () -> Unit,
     onUpdateSet: (String, String?, String?) -> Unit,
     onToggleDone: (String) -> Unit,
-    onStartRest: () -> Unit
+    onStartRest: () -> Unit,
+    onOpenDemo: () -> Unit
 ) {
     Surface(
         shape = RoundedCornerShape(20.dp),
@@ -553,6 +659,16 @@ private fun ActiveExerciseCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+                IconButton(
+                    onClick = onOpenDemo,
+                    modifier = Modifier.testTag("workout_demo_button_${exercise.exerciseId}")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.PlayCircle,
+                        contentDescription = "Apri demo live per ${exercise.name}",
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
                 IconButton(onClick = onStartRest) {
                     Icon(
                         imageVector = Icons.Rounded.Timer,
@@ -570,18 +686,16 @@ private fun ActiveExerciseCard(
                 )
             }
 
-            // Header labels
+            // Header labels (Bodyweight home: only SET + REPS + DONE/+15 XP)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("SET", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(36.dp))
-                Text("KG", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("REPS", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-                Spacer(modifier = Modifier.width(48.dp))
+                Text("SET", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(40.dp))
+                Text("REPS / TEMPO", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+                Text("+15 XP", style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFontFamily), color = MaterialTheme.colorScheme.tertiary)
             }
 
             exercise.sets.forEach { set ->
@@ -596,7 +710,7 @@ private fun ActiveExerciseCard(
                             .background(
                                 if (set.completed) MaterialTheme.colorScheme.primaryContainer
                                 else MaterialTheme.colorScheme.surfaceContainerHigh,
-                                RoundedCornerShape(8.dp)
+                                RoundedCornerShape(10.dp)
                             ),
                         contentAlignment = Alignment.Center
                     ) {
@@ -607,26 +721,17 @@ private fun ActiveExerciseCard(
                             else MaterialTheme.colorScheme.onSurface
                         )
                     }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    OutlinedTextField(
-                        value = set.weightKgText,
-                        onValueChange = { onUpdateSet(set.id, null, it) },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = MonoFontFamily),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.weight(1f)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(10.dp))
                     OutlinedTextField(
                         value = set.repsText,
-                        onValueChange = { onUpdateSet(set.id, it, null) },
+                        onValueChange = { onUpdateSet(set.id, it, "0") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = MonoFontFamily),
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.weight(1f)
                     )
+                    Spacer(modifier = Modifier.width(6.dp))
                     Checkbox(
                         checked = set.completed,
                         onCheckedChange = { onToggleDone(set.id) },
@@ -658,27 +763,11 @@ private fun HistoryTabContent(
                 .padding(32.dp),
             contentAlignment = Alignment.Center
         ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.History,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(48.dp)
-                )
-                Text(
-                    text = "Nessun allenamento salvato",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = "Completa la tua prima sessione per costruire il tuo storico personale sul dispositivo.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            Text(
+                text = "Nessuna sessione salvata",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
         return
     }
@@ -735,7 +824,7 @@ private fun HistoryTabContent(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ForzaPillBadge(text = "${session.completedSets} serie")
                         ForzaPillBadge(
-                            text = "${session.totalVolumeKg.toInt()} kg",
+                            text = "+${session.completedSets * XP_PER_SET + XP_WORKOUT_BONUS} XP",
                             containerColor = MaterialTheme.colorScheme.secondaryContainer,
                             contentColor = MaterialTheme.colorScheme.secondary
                         )
@@ -763,7 +852,7 @@ private fun HistoryTabContent(
                                 )
                                 logs.sortedBy { it.setNumber }.forEach { log ->
                                     Text(
-                                        text = "  Serie ${log.setNumber}: ${log.weightKg} kg × ${log.reps} reps",
+                                        text = "  Serie ${log.setNumber}: ${log.reps} reps",
                                         style = MaterialTheme.typography.bodySmall.copy(fontFamily = MonoFontFamily),
                                         color = MaterialTheme.colorScheme.onSurface
                                     )

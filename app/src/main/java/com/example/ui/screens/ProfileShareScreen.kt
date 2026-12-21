@@ -67,7 +67,11 @@ import com.example.data.model.RoutineShareCodec
 import com.example.data.model.RoutineWithExercises
 import com.example.data.model.SharedRoutinePayload
 import com.example.data.model.UserProfile
+import com.example.data.model.computeBadges
+import com.example.data.model.computeRankProgress
 import com.example.ui.components.ForzaPillBadge
+import com.example.ui.components.GlassCard
+import com.example.ui.components.RankProgressCard
 import com.example.ui.theme.MonoFontFamily
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -150,7 +154,7 @@ fun ProfileShareScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(androidx.compose.ui.graphics.Color.Transparent)
     ) {
         // Header
         Row(
@@ -162,25 +166,63 @@ fun ProfileShareScreen(
             IconButton(onClick = onBack, modifier = Modifier.testTag("profile_back_button")) {
                 Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Indietro")
             }
-            Column {
-                Text(
-                    text = "Profilo & Condivisione",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-                Text(
-                    text = "Dati locali separati dai link di test",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            Text(
+                text = "Ranghi & Profilo",
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onBackground
+            )
         }
 
         LazyColumn(
             modifier = Modifier.weight(1f),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 36.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            // Rank & XP Card + Badges Grid
+            item {
+                val rankProgress = remember(profile.xp) { computeRankProgress(profile.xp) }
+                val badges = remember(profile) { computeBadges(profile) }
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    RankProgressCard(rankProgress = rankProgress)
+                    Text(
+                        text = "Badge (${badges.count { it.unlocked }}/${badges.size})",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                    badges.chunked(2).forEach { pair ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            pair.forEach { badge ->
+                                GlassCard(
+                                    cornerRadius = 16.dp,
+                                    strong = badge.unlocked,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Text(
+                                            text = if (badge.unlocked) "SBLOCCATO" else badge.requirement.uppercase(),
+                                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFontFamily),
+                                            color = if (badge.unlocked) badge.accentColor else MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Text(
+                                            text = badge.title,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = if (badge.unlocked) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+                            if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+
             // Architecture Separation Note
             item {
                 Surface(

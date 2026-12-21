@@ -6,6 +6,7 @@ import android.net.Uri
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.core.LoadedMediaResult
 import com.example.core.MediaLoader
 import com.example.core.RestNotifier
 import com.example.data.ai.GeminiCoachService
@@ -24,6 +25,10 @@ import com.example.data.model.UserProfile
 import com.example.data.model.WorkoutRoutineEntity
 import com.example.data.model.WorkoutSessionEntity
 import com.example.data.model.WorkoutSetLogEntity
+import com.example.data.model.XP_PER_SET
+import com.example.data.model.XP_WORKOUT_BONUS
+import com.example.data.model.computeBadges
+import com.example.data.model.computeRankProgress
 import com.example.data.repository.ForzaRepository
 import com.example.data.tiktok.TikTokExtractorService
 import com.example.data.tiktok.TikTokLinkResult
@@ -63,6 +68,15 @@ data class ChatMessage(
     val text: String,
     val isStreaming: Boolean = false,
     val isError: Boolean = false
+)
+
+data class WorkoutRewardSummary(
+    val routineName: String,
+    val xpEarned: Int,
+    val completedSets: Int,
+    val newRankTitle: String?,
+    val newlyUnlockedBadges: List<String>,
+    val trainedExerciseIds: List<String>
 )
 
 sealed interface TikTokImportState {
@@ -107,6 +121,13 @@ class ForzaViewModel(application: Application) : AndroidViewModel(application) {
     private val _pendingSharedPreview = MutableStateFlow<SharedRoutinePayload?>(null)
     val pendingSharedPreview: StateFlow<SharedRoutinePayload?> = _pendingSharedPreview.asStateFlow()
 
+    private val _rewardSummary = MutableStateFlow<WorkoutRewardSummary?>(null)
+    val rewardSummary: StateFlow<WorkoutRewardSummary?> = _rewardSummary.asStateFlow()
+
+    fun dismissRewardSummary() {
+        _rewardSummary.value = null
+    }
+
     // Rest Timer
     private val _restTimer = MutableStateFlow(RestTimerState(60, 60, false))
     val restTimer: StateFlow<RestTimerState> = _restTimer.asStateFlow()
@@ -122,6 +143,12 @@ class ForzaViewModel(application: Application) : AndroidViewModel(application) {
     private val _tikTokMediaUri = MutableStateFlow<Uri?>(null)
     val tikTokMediaUri: StateFlow<Uri?> = _tikTokMediaUri.asStateFlow()
 
+    private val _tikTokMediaPreview = MutableStateFlow<LoadedMediaResult?>(null)
+    val tikTokMediaPreview: StateFlow<LoadedMediaResult?> = _tikTokMediaPreview.asStateFlow()
+
+    private val _tikTokMediaLoading = MutableStateFlow(false)
+    val tikTokMediaLoading: StateFlow<Boolean> = _tikTokMediaLoading.asStateFlow()
+
     private val _tikTokState = MutableStateFlow<TikTokImportState>(TikTokImportState.Idle)
     val tikTokState: StateFlow<TikTokImportState> = _tikTokState.asStateFlow()
 
@@ -131,7 +158,7 @@ class ForzaViewModel(application: Application) : AndroidViewModel(application) {
         listOf(
             ChatMessage(
                 isUser = false,
-                text = "Ciao! Sono il tuo Coach AI di ForzaLab.\nChiedimi varianti di push-up, correzione tecnica, progressioni o come impostare i recuperi."
+                text = "Ciao! Chiedimi tecnica, varianti o recupero."
             )
         )
     )
@@ -428,14 +455,18 @@ class ForzaViewModel(application: Application) : AndroidViewModel(application) {
 
     fun toggleSetCompleted(exerciseIndex: Int, setId: String) {
         var restToStart: Int? = null
+        var deltaXp = 0
+        var categoryTag = "CORPO_LIBERO"
         _activeWorkout.update { session ->
             session ?: return@update null
             val updated = session.exercises.mapIndexed { idx, ex ->
                 if (idx != exerciseIndex) ex else {
+                    categoryTag = exercises.value.firstOrNull { it.id == ex.exerciseId }?.category ?: "CORPO_LIBERO"
                     ex.copy(
                         sets = ex.sets.map { s ->
                             if (s.id != setId) s else {
                                 val nextDone = !s.completed
+                                deltaXp = if (nextDone) XP_PER_SET else -XP_PER_SET
                                 if (nextDone) restToStart = ex.restSeconds
                                 s.copy(completed = nextDone)
                             }
@@ -445,6 +476,21 @@ class ForzaViewModel(application: Application) : AndroidViewModel(application) {
             }
             session.copy(exercises = updated)
         }
+        if (deltaXp != 0) {
+            val prevProfile = userProfile.value
+            val prevRank = computeRankProgress(prevProfile.xp).current
+            viewModelScope.launch {
+                repository.awardSetXp(deltaXp, if (deltaXp > 0) 1 else -1, categoryTag)
+                if (deltaXp > 0) {
+                    val newRank = computeRankProgress(prevProfile.xp + deltaXp).current
+                    if (newRank != prevRank) {
+                        emitMessage("+$deltaXp XP • Nuovo rango: ${newRank.title}!")
+                    } else {
+                        emitMessage("+$deltaXp XP")
+                    }
+                }
+            }
+        }
         restToStart?.let { startRestTimer(it) }
     }
 
@@ -452,8 +498,17 @@ class ForzaViewModel(application: Application) : AndroidViewModel(application) {
         val current = _activeWorkout.value ?: return
         val now = System.currentTimeMillis()
         val durationSec = ((now - current.startedAt) / 1000L).toInt().coerceAtLeast(1)
+        val doneSets = current.completedSetsCount
+        val trainedIds = current.exercises
+            .filter { ex -> ex.sets.any { it.completed } }
+            .map { it.exerciseId }
+            .ifEmpty { current.exercises.map { it.exerciseId } }
 
         if (saveToPersonalHistory) {
+            val prevProfile = userProfile.value
+            val prevRank = computeRankProgress(prevProfile.xp).current
+            val prevBadges = computeBadges(prevProfile).filter { it.unlocked }.map { it.id }.toSet()
+
             val sessionId = "session_${UUID.randomUUID()}"
             val setLogs = mutableListOf<WorkoutSetLogEntity>()
             current.exercises.forEach { ex ->
@@ -465,7 +520,7 @@ class ForzaViewModel(application: Application) : AndroidViewModel(application) {
                         exerciseName = ex.name,
                         setNumber = s.setNumber,
                         reps = s.repsText.toIntOrNull() ?: 0,
-                        weightKg = s.weightKgText.replace(",", ".").toDoubleOrNull() ?: 0.0,
+                        weightKg = 0.0,
                         note = ex.note
                     )
                 }
@@ -477,16 +532,36 @@ class ForzaViewModel(application: Application) : AndroidViewModel(application) {
                 startedAt = current.startedAt,
                 finishedAt = now,
                 durationSeconds = durationSec,
-                totalVolumeKg = current.totalVolumeKg,
-                completedSets = current.completedSetsCount,
+                totalVolumeKg = doneSets.toDouble(),
+                completedSets = doneSets,
                 notes = notes.trim()
             )
+            val bonusXp = if (doneSets > 0) XP_WORKOUT_BONUS else 0
+            val estimatedAfter = prevProfile.copy(
+                xp = prevProfile.xp + bonusXp,
+                totalWorkoutsCompleted = prevProfile.totalWorkoutsCompleted + 1
+            )
+            val nextRank = computeRankProgress(estimatedAfter.xp).current
+            val unlockedNow = computeBadges(estimatedAfter)
+                .filter { it.unlocked && it.id !in prevBadges }
+                .map { it.title }
+
             viewModelScope.launch {
                 repository.saveCompletedSession(sessionEntity, setLogs)
-                emitMessage("Allenamento salvato nello storico locale")
+                if (bonusXp > 0) {
+                    repository.awardWorkoutBonus(bonusXp)
+                }
+                _rewardSummary.value = WorkoutRewardSummary(
+                    routineName = current.routineName,
+                    xpEarned = doneSets * XP_PER_SET + bonusXp,
+                    completedSets = doneSets,
+                    newRankTitle = if (nextRank != prevRank) nextRank.title else null,
+                    newlyUnlockedBadges = unlockedNow,
+                    trainedExerciseIds = trainedIds
+                )
             }
         } else {
-            emitMessage("Sessione di test chiusa senza salvare nello storico personale")
+            emitMessage("Test chiuso")
         }
         stopRestTimer()
         _activeWorkout.value = null
@@ -587,11 +662,36 @@ class ForzaViewModel(application: Application) : AndroidViewModel(application) {
 
     fun updateTikTokMediaUri(uri: Uri?) {
         _tikTokMediaUri.value = uri
+        if (uri == null) {
+            _tikTokMediaPreview.value = null
+            _tikTokMediaLoading.value = false
+            return
+        }
+        viewModelScope.launch {
+            _tikTokMediaLoading.value = true
+            _tikTokMediaPreview.value = null
+            MediaLoader.loadForAi(getApplication(), uri)
+                .onSuccess { loaded ->
+                    _tikTokMediaPreview.value = loaded
+                    emitMessage(
+                        if (loaded.isVideoFrame) "Clip pronta" else "Screenshot pronto"
+                    )
+                }
+                .onFailure { err ->
+                    _tikTokMediaUri.value = null
+                    _tikTokState.value = TikTokImportState.Error(
+                        err.message ?: "Impossibile leggere lo screenshot o la clip selezionata."
+                    )
+                }
+            _tikTokMediaLoading.value = false
+        }
     }
 
     fun resetTikTokImport() {
         _tikTokState.value = TikTokImportState.Idle
         _tikTokMediaUri.value = null
+        _tikTokMediaPreview.value = null
+        _tikTokMediaLoading.value = false
         _tikTokNotesInput.value = ""
     }
 
@@ -616,13 +716,41 @@ class ForzaViewModel(application: Application) : AndroidViewModel(application) {
                             appendLine("Note aggiuntive: ${_tikTokNotesInput.value}")
                         }
                     }
-                    analyzeTextWithAi(
-                        text = combinedText,
-                        sourceUrl = result.url,
-                        originLabel = "Metadati TikTok (@${result.authorName.ifBlank { "creator" }})"
-                    )
+                    val thumb = result.thumbnailBitmap
+                    if (thumb != null) {
+                        _tikTokState.value = TikTokImportState.AnalyzingWithAi
+                        try {
+                            val draft = aiService.extractExerciseFromImage(
+                                bitmap = thumb,
+                                jpegBytes = null,
+                                extraNotes = combinedText,
+                                sourceUrl = result.url
+                            )
+                            _tikTokState.value = TikTokImportState.DraftReady(
+                                draft = draft,
+                                sourceUrl = result.url,
+                                originLabel = "${result.sourceMethod} + anteprima video"
+                            )
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            Log.w(TAG, "Multimodal TikTok thumbnail failed, falling back to text-only", e)
+                            analyzeTextWithAi(
+                                text = combinedText,
+                                sourceUrl = result.url,
+                                originLabel = "${result.sourceMethod} (@${result.authorName.ifBlank { "creator" }})"
+                            )
+                        }
+                    } else {
+                        analyzeTextWithAi(
+                            text = combinedText,
+                            sourceUrl = result.url,
+                            originLabel = "${result.sourceMethod} (@${result.authorName.ifBlank { "creator" }})"
+                        )
+                    }
                 }
                 is TikTokLinkResult.FallbackNeeded -> {
+                    _tikTokUrlInput.value = result.url.ifBlank { url }
                     _tikTokState.value = TikTokImportState.FallbackPrompt(
                         reason = result.reason,
                         url = result.url
@@ -648,30 +776,33 @@ class ForzaViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun analyzeTikTokFallbackMedia() {
+        val cached = _tikTokMediaPreview.value
         val uri = _tikTokMediaUri.value
-        if (uri == null) {
+        if (cached == null && uri == null) {
             emitMessage("Seleziona prima uno screenshot o una clip breve")
             return
         }
         viewModelScope.launch {
             _tikTokState.value = TikTokImportState.AnalyzingWithAi
             try {
-                val bitmap: Bitmap? = MediaLoader.loadScaledBitmap(getApplication(), uri)
-                if (bitmap == null) {
+                val loaded = cached ?: MediaLoader.loadForAi(getApplication(), uri!!).getOrElse { err ->
                     _tikTokState.value = TikTokImportState.Error(
-                        "Impossibile leggere lo screenshot o estrarre un fotogramma dal video."
+                        err.message ?: "Impossibile leggere lo screenshot o estrarre un fotogramma dal video."
                     )
                     return@launch
                 }
+                _tikTokMediaPreview.value = loaded
                 val draft = aiService.extractExerciseFromImage(
-                    bitmap = bitmap,
+                    bitmap = loaded.bitmap,
+                    jpegBytes = loaded.jpegBytes,
                     extraNotes = _tikTokNotesInput.value.trim(),
                     sourceUrl = _tikTokUrlInput.value.trim()
                 )
                 _tikTokState.value = TikTokImportState.DraftReady(
                     draft = draft,
                     sourceUrl = _tikTokUrlInput.value.trim(),
-                    originLabel = "Screenshot / frame analizzato con Gemini"
+                    originLabel = if (loaded.isVideoFrame) "Frame video analizzato con Gemini"
+                    else "Screenshot analizzato con Gemini"
                 )
             } catch (e: TimeoutCancellationException) {
                 Log.e(TAG, "TikTok image AI timed out", e)
@@ -681,7 +812,7 @@ class ForzaViewModel(application: Application) : AndroidViewModel(application) {
             } catch (e: Exception) {
                 Log.e(TAG, "TikTok image AI failed", e)
                 _tikTokState.value = TikTokImportState.Error(
-                    e.localizedMessage ?: "Errore durante l'analisi dell'immagine con Gemini."
+                    "Errore analisi immagine (${e.javaClass.simpleName}): ${e.localizedMessage ?: "verifica la connessione e riprova."}"
                 )
             }
         }
@@ -704,7 +835,7 @@ class ForzaViewModel(application: Application) : AndroidViewModel(application) {
         } catch (e: Exception) {
             Log.e(TAG, "TikTok text AI failed", e)
             _tikTokState.value = TikTokImportState.Error(
-                e.localizedMessage ?: "Errore durante il riconoscimento con Gemini."
+                "Errore riconoscimento AI (${e.javaClass.simpleName}): ${e.localizedMessage ?: "verifica la connessione e riprova."}"
             )
         }
     }
@@ -739,6 +870,7 @@ class ForzaViewModel(application: Application) : AndroidViewModel(application) {
             }
             _tikTokState.value = TikTokImportState.Idle
             _tikTokMediaUri.value = null
+            _tikTokMediaPreview.value = null
             _tikTokNotesInput.value = ""
         }
     }
@@ -770,7 +902,7 @@ class ForzaViewModel(application: Application) : AndroidViewModel(application) {
             val profileContext = "${profile.name}, livello ${profile.level}, obiettivo: ${profile.goal}, recupero default: ${profile.defaultRestSeconds}s"
             try {
                 val reply = aiService.sendCoachMessageStream(
-                    history = aiHistory.toList(),
+                    history = aiHistory.takeLast(8),
                     userMessage = message,
                     profileContext = profileContext,
                     onPartialText = { partial ->
@@ -845,7 +977,7 @@ class ForzaViewModel(application: Application) : AndroidViewModel(application) {
         _chatMessages.value = listOf(
             ChatMessage(
                 isUser = false,
-                text = "Nuova conversazione pronta. Chiedimi qualsiasi cosa su tecnica, varianti, schede o tempi di recupero!"
+                text = "Nuova chat pronta."
             )
         )
     }

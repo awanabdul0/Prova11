@@ -6,16 +6,19 @@ import org.json.JSONArray
 
 enum class ExerciseCategory(val label: String) {
     PUSH_UP("Push-up"),
-    CORPO_LIBERO("Corpo libero"),
-    PESI("Pesi"),
+    CORPO_LIBERO("Parte alta"),
+    GAMBE("Gambe"),
     CORE("Core"),
     IMPORTATI("Importati");
 
     companion object {
         fun fromName(raw: String): ExerciseCategory =
-            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) }
-                ?: entries.firstOrNull { it.label.equals(raw, ignoreCase = true) }
-                ?: IMPORTATI
+            when (raw.trim().uppercase()) {
+                "PESI" -> GAMBE
+                else -> entries.firstOrNull { it.name.equals(raw, ignoreCase = true) }
+                    ?: entries.firstOrNull { it.label.equals(raw, ignoreCase = true) }
+                    ?: IMPORTATI
+            }
     }
 }
 

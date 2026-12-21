@@ -55,11 +55,22 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.example.core.configureAppCheck
 import com.example.data.model.ExerciseEntity
 import com.example.data.model.RoutineWithExercises
 import com.example.data.model.SharedRoutinePayload
+import com.example.data.model.computeRankProgress
 import com.example.ui.components.ForzaPillBadge
+import com.example.ui.components.GlassAtmosphereBackground
+import com.example.ui.components.GlassCard
+import com.example.ui.components.RankProgressCard
+import com.example.ui.demo.MuscleAnatomy3DCard
+import com.example.ui.demo.MuscleAnatomyResolver
 import com.example.ui.navigation.BottomTab
 import com.example.ui.screens.AiCoachScreen
 import com.example.ui.screens.CatalogScreen
@@ -69,7 +80,10 @@ import com.example.ui.screens.ProfileShareScreen
 import com.example.ui.screens.TikTokImportScreen
 import com.example.ui.screens.WorkoutScreen
 import com.example.ui.theme.ForzaLabTheme
+import com.example.ui.theme.MonoFontFamily
+import com.example.ui.theme.WarmAmber
 import com.example.ui.viewmodel.ForzaViewModel
+import com.example.ui.viewmodel.WorkoutRewardSummary
 
 class MainActivity : ComponentActivity() {
 
@@ -130,10 +144,13 @@ private fun ForzaLabApp(viewModel: ForzaViewModel) {
     val activeWorkout by viewModel.activeWorkout.collectAsStateWithLifecycle()
     val restTimer by viewModel.restTimer.collectAsStateWithLifecycle()
     val pendingSharedPreview by viewModel.pendingSharedPreview.collectAsStateWithLifecycle()
+    val rewardSummary by viewModel.rewardSummary.collectAsStateWithLifecycle()
 
     val tikTokUrl by viewModel.tikTokUrlInput.collectAsStateWithLifecycle()
     val tikTokNotes by viewModel.tikTokNotesInput.collectAsStateWithLifecycle()
     val tikTokMedia by viewModel.tikTokMediaUri.collectAsStateWithLifecycle()
+    val tikTokMediaPreview by viewModel.tikTokMediaPreview.collectAsStateWithLifecycle()
+    val tikTokMediaLoading by viewModel.tikTokMediaLoading.collectAsStateWithLifecycle()
     val tikTokState by viewModel.tikTokState.collectAsStateWithLifecycle()
 
     val chatMessages by viewModel.chatMessages.collectAsStateWithLifecycle()
@@ -162,45 +179,48 @@ private fun ForzaLabApp(viewModel: ForzaViewModel) {
 
     val isSubScreenOpen = selectedExercise != null || showProfileShare
 
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val isExpanded = maxWidth >= 840.dp
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
 
-        Scaffold(
-            contentWindowInsets = WindowInsets.safeDrawing,
-            snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-            containerColor = MaterialTheme.colorScheme.background,
-            bottomBar = {
-                if (!isExpanded && !isSubScreenOpen) {
-                    NavigationBar(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        tonalElevation = 0.dp
-                    ) {
-                        BottomTab.entries.forEach { tab ->
-                            val selected = currentTab == tab
-                            NavigationBarItem(
-                                selected = selected,
-                                onClick = { currentTab = tab },
-                                icon = {
-                                    Icon(
-                                        imageVector = if (selected) tab.iconFilled else tab.iconOutlined,
-                                        contentDescription = tab.label
-                                    )
-                                },
-                                label = { Text(tab.label, maxLines = 1) },
-                                colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = MaterialTheme.colorScheme.onPrimary,
-                                    selectedTextColor = MaterialTheme.colorScheme.primary,
-                                    indicatorColor = MaterialTheme.colorScheme.primary,
-                                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
-                                ),
-                                modifier = Modifier.testTag("nav_${tab.route}")
-                            )
+    GlassAtmosphereBackground {
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val isExpanded = maxWidth >= 840.dp
+
+            Scaffold(
+                contentWindowInsets = WindowInsets.safeDrawing,
+                snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+                containerColor = Color.Transparent,
+                bottomBar = {
+                    if (!isExpanded && !isSubScreenOpen) {
+                        NavigationBar(
+                            containerColor = if (isDark) Color(0x990B101B) else Color(0xCCFFFFFF),
+                            tonalElevation = 0.dp
+                        ) {
+                            BottomTab.entries.forEach { tab ->
+                                val selected = currentTab == tab
+                                NavigationBarItem(
+                                    selected = selected,
+                                    onClick = { currentTab = tab },
+                                    icon = {
+                                        Icon(
+                                            imageVector = if (selected) tab.iconFilled else tab.iconOutlined,
+                                            contentDescription = tab.label
+                                        )
+                                    },
+                                    label = { Text(tab.label, maxLines = 1) },
+                                    colors = NavigationBarItemDefaults.colors(
+                                        selectedIconColor = MaterialTheme.colorScheme.onPrimary,
+                                        selectedTextColor = MaterialTheme.colorScheme.primary,
+                                        indicatorColor = MaterialTheme.colorScheme.primary,
+                                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                    ),
+                                    modifier = Modifier.testTag("nav_${tab.route}")
+                                )
+                            }
                         }
                     }
                 }
-            }
-        ) { innerPadding ->
+            ) { innerPadding ->
             Row(
                 modifier = Modifier
                     .fillMaxSize()
@@ -208,7 +228,7 @@ private fun ForzaLabApp(viewModel: ForzaViewModel) {
             ) {
                 if (isExpanded && !isSubScreenOpen) {
                     NavigationRail(
-                        containerColor = MaterialTheme.colorScheme.surface,
+                        containerColor = if (isDark) Color(0x880B101B) else Color(0xBBFFFFFF),
                         modifier = Modifier.fillMaxHeight()
                     ) {
                         Spacer(modifier = Modifier.height(16.dp))
@@ -298,7 +318,11 @@ private fun ForzaLabApp(viewModel: ForzaViewModel) {
                             )
                         }
                         else -> {
-                            Crossfade(targetState = currentTab, label = "tab_crossfade") { tab ->
+                            Crossfade(
+                                targetState = currentTab,
+                                animationSpec = androidx.compose.animation.core.tween(180),
+                                label = "tab_crossfade"
+                            ) { tab ->
                                 when (tab) {
                                     BottomTab.HOME -> DashboardScreen(
                                         profile = profile,
@@ -353,6 +377,8 @@ private fun ForzaLabApp(viewModel: ForzaViewModel) {
                                         urlInput = tikTokUrl,
                                         notesInput = tikTokNotes,
                                         mediaUri = tikTokMedia,
+                                        mediaPreview = tikTokMediaPreview,
+                                        mediaLoading = tikTokMediaLoading,
                                         importState = tikTokState,
                                         routines = routines,
                                         onUrlChange = viewModel::updateTikTokUrl,
@@ -382,6 +408,7 @@ private fun ForzaLabApp(viewModel: ForzaViewModel) {
             }
         }
     }
+    }
 
     // Shared Routine Sandbox Preview Dialog
     pendingSharedPreview?.let { payload ->
@@ -398,6 +425,95 @@ private fun ForzaLabApp(viewModel: ForzaViewModel) {
             },
             onDismiss = viewModel::dismissSharedPreview
         )
+    }
+
+    // Post-Workout XP + Rank + 3D Muscle Summary Dialog
+    rewardSummary?.let { summary ->
+        val trainedEntities = exercises.filter { it.id in summary.trainedExerciseIds }
+        val rankProg = computeRankProgress(profile.xp)
+        WorkoutRewardDialog(
+            summary = summary,
+            rankProgress = rankProg,
+            trainedExercises = trainedEntities,
+            onDismiss = viewModel::dismissRewardSummary
+        )
+    }
+}
+
+@Composable
+private fun WorkoutRewardDialog(
+    summary: WorkoutRewardSummary,
+    rankProgress: com.example.data.model.RankProgress,
+    trainedExercises: List<ExerciseEntity>,
+    onDismiss: () -> Unit
+) {
+    val activation = remember(trainedExercises) {
+        MuscleAnatomyResolver.fromExercises(trainedExercises)
+    }
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        GlassCard(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+            cornerRadius = 26.dp,
+            strong = true
+        ) {
+            Column(
+                modifier = Modifier.padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = "+${summary.xpEarned} XP",
+                    style = MaterialTheme.typography.displayMedium.copy(
+                        fontFamily = MonoFontFamily,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = WarmAmber
+                )
+                Text(
+                    text = if (summary.newRankTitle != null) {
+                        "Nuovo rango: ${summary.newRankTitle}"
+                    } else {
+                        "${summary.completedSets} serie completate"
+                    },
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                RankProgressCard(rankProgress = rankProgress)
+
+                if (summary.newlyUnlockedBadges.isNotEmpty()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        summary.newlyUnlockedBadges.take(2).forEach { badgeName ->
+                            ForzaPillBadge(
+                                text = "Badge: $badgeName",
+                                containerColor = WarmAmber.copy(alpha = 0.22f),
+                                contentColor = WarmAmber
+                            )
+                        }
+                    }
+                }
+
+                MuscleAnatomy3DCard(
+                    activation = activation,
+                    title = "Zone migliorate",
+                    stageHeight = 176.dp
+                )
+
+                Button(
+                    onClick = onDismiss,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                ) {
+                    Text("Continua", fontWeight = FontWeight.Bold)
+                }
+            }
+        }
     }
 }
 

@@ -1,9 +1,14 @@
 package com.example.ui.screens
 
+import android.content.ClipboardManager
+import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -22,18 +27,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.ContentPaste
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Image
-import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.Link
-import androidx.compose.material.icons.rounded.Notes
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Save
+import androidx.compose.material.icons.rounded.VideoFile
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -44,6 +45,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -54,18 +57,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
-import com.example.R
+import com.example.core.LoadedMediaResult
 import com.example.data.ai.RecognizedExerciseDraft
+import com.example.data.model.ExerciseEntity
 import com.example.data.model.RoutineWithExercises
-import com.example.ui.components.ForzaPillBadge
+import com.example.data.model.encodeStringList
+import com.example.ui.demo.ExerciseLiveDemoCard
 import com.example.ui.theme.MonoFontFamily
 import com.example.ui.viewmodel.TikTokImportState
 
@@ -75,6 +80,8 @@ fun TikTokImportScreen(
     urlInput: String,
     notesInput: String,
     mediaUri: Uri?,
+    mediaPreview: LoadedMediaResult?,
+    mediaLoading: Boolean,
     importState: TikTokImportState,
     routines: List<RoutineWithExercises>,
     onUrlChange: (String) -> Unit,
@@ -87,113 +94,94 @@ fun TikTokImportScreen(
     onReset: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    // Zero-permission Android Photo Picker (images & short video clips)
-    val mediaPicker = rememberLauncherForActivityResult(
+    val context = LocalContext.current
+    var showTextInput by remember { mutableStateOf(false) }
+
+    val imagePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
-    ) { uri ->
-        if (uri != null) onMediaPicked(uri)
-    }
+    ) { uri -> if (uri != null) onMediaPicked(uri) }
+
+    val videoPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri -> if (uri != null) onMediaPicked(uri) }
+
+    val fileImagePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri -> if (uri != null) onMediaPicked(uri) }
+
+    val isBusy = importState is TikTokImportState.CheckingLink || importState is TikTokImportState.AnalyzingWithAi
 
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp),
+            .background(Color.Transparent),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Banner
         item {
-            Surface(
-                shape = RoundedCornerShape(22.dp),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(148.dp)
-            ) {
-                Box(modifier = Modifier.fillMaxSize()) {
-                    Image(
-                        painter = painterResource(id = R.drawable.img_tiktok_scanner),
-                        contentDescription = "Importa da TikTok con riconoscimento AI",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(
-                                Brush.horizontalGradient(
-                                    listOf(Color(0xE60B0D0E), Color(0x990B0D0E), Color(0x440B0D0E))
-                                )
-                            )
-                    )
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(18.dp),
-                        verticalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        ForzaPillBadge(
-                            text = "IMPORTA DA TIKTOK",
-                            containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.9f),
-                            contentColor = MaterialTheme.colorScheme.secondary,
-                            icon = Icons.Rounded.AutoAwesome
-                        )
-                        Column {
-                            Text(
-                                text = "Estrai e aggiungi alla scheda",
-                                style = MaterialTheme.typography.headlineSmall,
-                                color = Color(0xFFF5F7F2)
-                            )
-                            Text(
-                                text = "Incolla un link TikTok o usa screenshot e note come fallback rapido.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Color(0xFFD0D7DA)
-                            )
-                        }
-                    }
-                }
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = "Importa",
+                    style = MaterialTheme.typography.headlineLarge,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+                Text(
+                    text = "Link TikTok, screenshot o testo",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
 
-        // Step 1: Link Input
+        // Single Clean Input Card
         item {
             Surface(
                 shape = RoundedCornerShape(20.dp),
                 color = MaterialTheme.colorScheme.surfaceContainer,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                modifier = Modifier.fillMaxWidth()
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .animateContentSize(spring(stiffness = 340f, dampingRatio = 0.85f))
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(Icons.Rounded.Link, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                        Text("1. Incolla link TikTok", style = MaterialTheme.typography.titleMedium)
-                    }
                     OutlinedTextField(
                         value = urlInput,
                         onValueChange = onUrlChange,
-                        placeholder = { Text("https://www.tiktok.com/@creator/video/...") },
+                        placeholder = { Text("Incolla link TikTok...") },
                         singleLine = true,
                         trailingIcon = {
                             if (urlInput.isNotEmpty()) {
                                 IconButton(onClick = { onUrlChange("") }) {
-                                    Icon(Icons.Rounded.Close, contentDescription = "Pulisci link")
+                                    Icon(Icons.Rounded.Close, contentDescription = "Pulisci")
+                                }
+                            } else {
+                                IconButton(
+                                    onClick = {
+                                        val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                        val pasted = cb?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
+                                        if (pasted.isNotBlank()) onUrlChange(pasted.trim())
+                                    }
+                                ) {
+                                    Icon(Icons.Rounded.ContentPaste, contentDescription = "Incolla")
                                 }
                             }
                         },
                         shape = RoundedCornerShape(14.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = MaterialTheme.colorScheme.primary,
+                            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                        ),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("tiktok_url_input")
                     )
+
                     Button(
                         onClick = onAnalyzeLink,
-                        enabled = importState !is TikTokImportState.CheckingLink && importState !is TikTokImportState.AnalyzingWithAi,
+                        enabled = !isBusy,
                         shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.primary,
@@ -210,106 +198,177 @@ fun TikTokImportScreen(
                                 strokeWidth = 2.dp,
                                 color = MaterialTheme.colorScheme.onPrimary
                             )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Lettura metadati TikTok...")
                         } else {
-                            Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Prova estrazione dal link", fontWeight = FontWeight.SemiBold)
+                            Text("Estrai", fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+
+                    // Compact Media Row
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                imagePicker.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                )
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            contentPadding = PaddingValues(horizontal = 8.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("tiktok_pick_image_button")
+                        ) {
+                            Icon(Icons.Rounded.Image, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Foto", maxLines = 1)
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                videoPicker.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
+                                )
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            contentPadding = PaddingValues(horizontal = 8.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("tiktok_pick_video_button")
+                        ) {
+                            Icon(Icons.Rounded.VideoFile, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Clip", maxLines = 1)
+                        }
+                        OutlinedButton(
+                            onClick = { fileImagePicker.launch(arrayOf("image/*")) },
+                            shape = RoundedCornerShape(12.dp),
+                            contentPadding = PaddingValues(horizontal = 8.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("tiktok_pick_file_button")
+                        ) {
+                            Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("File", maxLines = 1)
+                        }
+                    }
+
+                    // Preview if selected
+                    if (mediaLoading) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(100.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+                        }
+                    } else if (mediaPreview != null || mediaUri != null) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(200.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                        ) {
+                            if (mediaPreview != null) {
+                                Image(
+                                    bitmap = mediaPreview.bitmap.asImageBitmap(),
+                                    contentDescription = "Screenshot",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            } else {
+                                AsyncImage(
+                                    model = mediaUri,
+                                    contentDescription = "Media",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+                            IconButton(
+                                onClick = { onMediaPicked(null) },
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(6.dp)
+                                    .background(Color(0x99000000), CircleShape)
+                            ) {
+                                Icon(Icons.Rounded.Close, contentDescription = "Rimuovi", tint = Color.White)
+                            }
+                        }
+
+                        Button(
+                            onClick = onAnalyzeMedia,
+                            enabled = !isBusy && !mediaLoading,
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.secondary,
+                                contentColor = MaterialTheme.colorScheme.onSecondary
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("tiktok_analyze_media_button")
+                        ) {
+                            Text("Analizza foto", fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
             }
         }
 
-        // Fallback Banner if link wasn't directly readable
-        if (importState is TikTokImportState.FallbackPrompt) {
-            item {
+        // Inline status feedback (clean & compact)
+        when (importState) {
+            is TikTokImportState.AnalyzingWithAi -> item {
                 Surface(
                     shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.7f),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.45f)),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
-                        modifier = Modifier.padding(14.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.Top
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Info,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.tertiary
-                        )
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                text = "Fallback rapido attivato",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = importState.reason,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // Analyzing state
-        if (importState is TikTokImportState.AnalyzingWithAi) {
-            item {
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier.padding(20.dp),
+                        modifier = Modifier.padding(16.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         CircularProgressIndicator(
-                            modifier = Modifier.size(26.dp),
-                            color = MaterialTheme.colorScheme.secondary
+                            modifier = Modifier.size(20.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.primary
                         )
-                        Column {
-                            Text(
-                                text = "Gemini sta riconoscendo l'esercizio...",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = "Generazione di tutorial, muscoli, errori comuni e serie consigliate.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                        Text("Analisi AI...", style = MaterialTheme.typography.bodyMedium)
                     }
                 }
             }
-        }
-
-        // Error state
-        if (importState is TikTokImportState.Error) {
-            item {
+            is TikTokImportState.FallbackPrompt -> item {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.6f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = importState.reason,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(14.dp)
+                    )
+                }
+            }
+            is TikTokImportState.Error -> item {
                 Surface(
                     shape = RoundedCornerShape(16.dp),
                     color = MaterialTheme.colorScheme.errorContainer,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
-                        modifier = Modifier.padding(14.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            Icons.Rounded.ErrorOutline,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.error
-                        )
                         Text(
                             text = importState.message,
                             style = MaterialTheme.typography.bodySmall,
@@ -317,148 +376,83 @@ fun TikTokImportScreen(
                             modifier = Modifier.weight(1f)
                         )
                         IconButton(onClick = onReset) {
-                            Icon(Icons.Rounded.Refresh, contentDescription = "Riprova")
+                            Icon(Icons.Rounded.Close, contentDescription = "Chiudi")
                         }
                     }
                 }
             }
-        }
-
-        // Draft Preview Card
-        if (importState is TikTokImportState.DraftReady) {
-            item {
+            is TikTokImportState.DraftReady -> item {
                 RecognizedDraftCard(
                     draft = importState.draft,
-                    originLabel = importState.originLabel,
                     sourceUrl = importState.sourceUrl,
                     routines = routines,
                     onSave = onSaveExercise,
                     onDiscard = onReset
                 )
             }
+            else -> Unit
         }
 
-        // Step 2: Quick Fallback (Text/Notes + Screenshot/Clip)
+        // Optional text / note fallback (compact expandable card)
         item {
             Surface(
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(18.dp),
                 color = MaterialTheme.colorScheme.surfaceContainer,
-                border = BorderStroke(
-                    1.dp,
-                    if (importState is TikTokImportState.FallbackPrompt) MaterialTheme.colorScheme.tertiary
-                    else MaterialTheme.colorScheme.outlineVariant
-                ),
-                modifier = Modifier.fillMaxWidth()
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .animateContentSize(spring(stiffness = 340f, dampingRatio = 0.85f))
             ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(Icons.Rounded.Notes, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
-                        Text("2. Fallback rapido: note o screenshot", style = MaterialTheme.typography.titleMedium)
-                    }
-                    OutlinedTextField(
-                        value = notesInput,
-                        onValueChange = onNotesChange,
-                        label = { Text("Didascalia, nome esercizio o note del video") },
-                        placeholder = { Text("Es. Pike push-up rialzati 4x8 per spalle esplosive...") },
-                        minLines = 3,
-                        maxLines = 5,
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("tiktok_notes_input")
-                    )
-                    OutlinedButton(
-                        onClick = onAnalyzeNotes,
-                        enabled = importState !is TikTokImportState.AnalyzingWithAi,
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .testTag("tiktok_analyze_notes_button")
-                    ) {
-                        Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Riconosci da testo / note")
-                    }
-
-                    // Screenshot / Short Clip Picker
-                    if (mediaUri != null) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(180.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                        ) {
-                            AsyncImage(
-                                model = mediaUri,
-                                contentDescription = "Anteprima screenshot selezionato",
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                            IconButton(
-                                onClick = { onMediaPicked(null) },
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .padding(6.dp)
-                                    .background(Color(0x99000000), RoundedCornerShape(999.dp))
-                            ) {
-                                Icon(Icons.Rounded.Close, contentDescription = "Rimuovi media", tint = Color.White)
-                            }
-                        }
-                    }
-
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
+                        Text("Oppure da testo", style = MaterialTheme.typography.titleMedium)
                         OutlinedButton(
-                            onClick = {
-                                mediaPicker.launch(
-                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)
-                                )
-                            },
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
-                                .testTag("tiktok_pick_media_button")
+                            onClick = { showTextInput = !showTextInput },
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.height(48.dp)
                         ) {
-                            Icon(Icons.Rounded.Image, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(if (mediaUri == null) "Screenshot / clip" else "Cambia")
+                            Text(if (showTextInput) "Chiudi" else "Scrivi")
                         }
-                        if (mediaUri != null) {
-                            Button(
-                                onClick = onAnalyzeMedia,
-                                enabled = importState !is TikTokImportState.AnalyzingWithAi,
+                    }
+                    AnimatedVisibility(visible = showTextInput || notesInput.isNotBlank() || importState is TikTokImportState.FallbackPrompt) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            OutlinedTextField(
+                                value = notesInput,
+                                onValueChange = onNotesChange,
+                                placeholder = { Text("Es. Pike push-up rialzati 4x8") },
+                                minLines = 2,
+                                maxLines = 4,
                                 shape = RoundedCornerShape(14.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = MaterialTheme.colorScheme.secondary,
-                                    contentColor = MaterialTheme.colorScheme.onSecondary
-                                ),
                                 modifier = Modifier
-                                    .weight(1f)
+                                    .fillMaxWidth()
+                                    .testTag("tiktok_notes_input")
+                            )
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf("Pike push-up", "Face pull", "Bulgarian squat").forEach { sample ->
+                                    SuggestionChip(
+                                        onClick = { onNotesChange(sample) },
+                                        label = { Text(sample, style = MaterialTheme.typography.bodySmall) },
+                                        modifier = Modifier.height(48.dp)
+                                    )
+                                }
+                            }
+                            OutlinedButton(
+                                onClick = onAnalyzeNotes,
+                                enabled = !isBusy,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
                                     .height(48.dp)
-                                    .testTag("tiktok_analyze_media_button")
+                                    .testTag("tiktok_analyze_notes_button")
                             ) {
-                                Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Analizza frame")
+                                Text("Riconosci")
                             }
                         }
                     }
-                    Text(
-                        text = "Suggerimento: puoi anche toccare \"Condividi\" direttamente da TikTok e scegliere ForzaLab.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                 }
             }
         }
@@ -469,7 +463,6 @@ fun TikTokImportScreen(
 @Composable
 private fun RecognizedDraftCard(
     draft: RecognizedExerciseDraft,
-    originLabel: String,
     sourceUrl: String,
     routines: List<RoutineWithExercises>,
     onSave: (RecognizedExerciseDraft, String, String?, Int, String, Int) -> Unit,
@@ -481,9 +474,9 @@ private fun RecognizedDraftCard(
     var restText by remember(draft) { mutableStateOf(draft.defaultRestSeconds.toString()) }
 
     Surface(
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
@@ -495,61 +488,38 @@ private fun RecognizedDraftCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                ForzaPillBadge(
-                    text = originLabel,
-                    icon = Icons.Rounded.CheckCircle,
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.primary
+                Text(
+                    text = draft.name,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f)
                 )
                 IconButton(onClick = onDiscard) {
-                    Icon(Icons.Rounded.Close, contentDescription = "Scarta bozza")
+                    Icon(Icons.Rounded.Close, contentDescription = "Scarta")
                 }
             }
 
-            Text(
-                text = draft.name,
-                style = MaterialTheme.typography.headlineSmall,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = draft.shortDescription,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                ForzaPillBadge(text = draft.category.label)
-                ForzaPillBadge(
-                    text = draft.difficulty.label,
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                    contentColor = MaterialTheme.colorScheme.secondary
-                )
-                draft.primaryMuscles.forEach { muscle ->
-                    ForzaPillBadge(
-                        text = muscle,
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                        contentColor = MaterialTheme.colorScheme.onSurface
-                    )
-                }
-            }
-
-            if (draft.tutorialSteps.isNotEmpty()) {
-                Text("Passaggi principali", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                draft.tutorialSteps.take(4).forEachIndexed { idx, step ->
-                    Text("${idx + 1}. $step", style = MaterialTheme.typography.bodySmall)
-                }
-            }
-
-            if (draft.confidenceNote.isNotBlank()) {
-                Text(
-                    text = "Nota AI: ${draft.confidenceNote}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+            val previewEntity = remember(draft, sourceUrl) {
+                ExerciseEntity(
+                    id = "draft_preview_${draft.name.lowercase().replace(" ", "_")}",
+                    name = draft.name,
+                    category = draft.category.name,
+                    difficulty = draft.difficulty.name,
+                    equipment = draft.equipment,
+                    shortDescription = draft.shortDescription,
+                    tutorialStepsJson = encodeStringList(draft.tutorialSteps),
+                    commonMistakesJson = encodeStringList(draft.commonMistakes),
+                    primaryMusclesJson = encodeStringList(draft.primaryMuscles),
+                    secondaryMusclesJson = encodeStringList(draft.secondaryMuscles),
+                    benefitsJson = encodeStringList(draft.benefits),
+                    defaultSets = draft.defaultSets,
+                    defaultReps = draft.defaultReps,
+                    defaultRestSeconds = draft.defaultRestSeconds,
+                    sourceUrl = sourceUrl,
+                    isCustom = true
                 )
             }
+            ExerciseLiveDemoCard(exercise = previewEntity, height = 186.dp)
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
@@ -569,14 +539,13 @@ private fun RecognizedDraftCard(
                 OutlinedTextField(
                     value = restText,
                     onValueChange = { restText = it.filter(Char::isDigit) },
-                    label = { Text("Rec (s)") },
+                    label = { Text("Rec") },
                     textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = MonoFontFamily),
                     modifier = Modifier.weight(1f)
                 )
             }
 
             if (routines.isNotEmpty()) {
-                Text("Aggiungi anche alla scheda:", style = MaterialTheme.typography.labelLarge)
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -592,6 +561,7 @@ private fun RecognizedDraftCard(
                                 selectedContainerColor = MaterialTheme.colorScheme.primary,
                                 selectedLabelColor = MaterialTheme.colorScheme.onPrimary
                             ),
+                            border = null,
                             modifier = Modifier.height(48.dp)
                         )
                     }
@@ -616,15 +586,10 @@ private fun RecognizedDraftCard(
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(50.dp)
+                    .height(48.dp)
                     .testTag("save_tiktok_exercise_button")
             ) {
-                Icon(Icons.Rounded.Save, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = if (selectedRoutineId != null) "Salva nel catalogo e aggiungi" else "Salva nel catalogo",
-                    fontWeight = FontWeight.Bold
-                )
+                Text("Salva", fontWeight = FontWeight.Bold)
             }
         }
     }

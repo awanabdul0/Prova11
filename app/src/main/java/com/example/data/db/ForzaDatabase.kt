@@ -18,7 +18,7 @@ import com.example.data.model.WorkoutSetLogEntity
         WorkoutSessionEntity::class,
         WorkoutSetLogEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class ForzaDatabase : RoomDatabase() {

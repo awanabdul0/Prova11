@@ -21,9 +21,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -54,7 +52,7 @@ import com.example.R
 import com.example.data.model.Difficulty
 import com.example.data.model.ExerciseCategory
 import com.example.data.model.ExerciseEntity
-import com.example.ui.components.ForzaPillBadge
+import com.example.ui.demo.ExerciseLiveMiniDemo
 import com.example.ui.theme.MonoFontFamily
 
 @Composable
@@ -77,7 +75,6 @@ fun CatalogScreen(
                 val q = searchQuery.trim().lowercase()
                 val matchesQuery = q.isEmpty() ||
                     ex.name.lowercase().contains(q) ||
-                    ex.shortDescription.lowercase().contains(q) ||
                     ex.primaryMuscles.any { it.lowercase().contains(q) } ||
                     ex.equipment.lowercase().contains(q)
                 matchesCat && matchesQuery
@@ -88,41 +85,29 @@ fun CatalogScreen(
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp),
+            .background(Color.Transparent),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    text = "CATALOGO ESERCIZI",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Text(
-                    text = "Tecnica & Varianti",
-                    style = MaterialTheme.typography.headlineLarge,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-                Text(
-                    text = "${exercises.size} esercizi con tutorial passo-passo, errori comuni e muscoli.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            Text(
+                text = "Catalogo",
+                style = MaterialTheme.typography.headlineLarge,
+                color = MaterialTheme.colorScheme.onBackground
+            )
         }
 
-        // Spotlight Push-up Banner
+        // Compact Spotlight Banner
         if (searchQuery.isBlank() && (selectedCategory == null || selectedCategory == ExerciseCategory.PUSH_UP)) {
             item {
                 val pushUpClassic = exercises.firstOrNull { it.id == "pushup_classico" }
                 Surface(
-                    shape = RoundedCornerShape(22.dp),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    shape = RoundedCornerShape(18.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(148.dp)
-                        .clip(RoundedCornerShape(22.dp))
+                        .height(112.dp)
+                        .clip(RoundedCornerShape(18.dp))
                         .clickable {
                             if (pushUpClassic != null) onExerciseClick(pushUpClassic)
                             else selectedCategory = ExerciseCategory.PUSH_UP
@@ -131,7 +116,7 @@ fun CatalogScreen(
                     Box(modifier = Modifier.fillMaxSize()) {
                         Image(
                             painter = painterResource(id = R.drawable.img_catalog_pushup),
-                            contentDescription = "Tecnica corretta push-up",
+                            contentDescription = "Push-up",
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize()
                         )
@@ -139,26 +124,25 @@ fun CatalogScreen(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .background(
-                                    Brush.verticalGradient(
-                                        listOf(Color(0x220B0D0E), Color(0xD90B0D0E))
+                                    Brush.horizontalGradient(
+                                        listOf(Color(0xDD0B0D0E), Color(0x440B0D0E))
                                     )
                                 )
                         )
                         Column(
                             modifier = Modifier
                                 .align(Alignment.BottomStart)
-                                .padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                                .padding(16.dp)
                         ) {
-                            ForzaPillBadge(
-                                text = "GUIDE PUSH-UP • 7 VARIANTI",
-                                containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
-                                contentColor = MaterialTheme.colorScheme.primary
-                            )
                             Text(
-                                text = "Dal classico alla pseudo planche",
+                                text = "Push-up",
                                 style = MaterialTheme.typography.titleLarge,
                                 color = Color(0xFFF5F7F2)
+                            )
+                            Text(
+                                text = "7 varianti • Demo live",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary
                             )
                         }
                     }
@@ -166,17 +150,17 @@ fun CatalogScreen(
             }
         }
 
-        // Search Bar
+        // Search
         item {
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
-                placeholder = { Text("Cerca push-up, dorsali, manubri...") },
+                placeholder = { Text("Cerca esercizio...") },
                 leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                 trailingIcon = {
                     if (searchQuery.isNotEmpty()) {
                         IconButton(onClick = { searchQuery = "" }) {
-                            Icon(Icons.Rounded.Close, contentDescription = "Pulisci ricerca")
+                            Icon(Icons.Rounded.Close, contentDescription = "Pulisci")
                         }
                     }
                 },
@@ -186,7 +170,7 @@ fun CatalogScreen(
                     focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
                     unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
                     focusedBorderColor = MaterialTheme.colorScheme.primary,
-                    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
+                    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -194,34 +178,32 @@ fun CatalogScreen(
             )
         }
 
-        // Category Filter Chips
+        // Clean Filter Chips
         item {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 item {
                     FilterChip(
                         selected = selectedCategory == null,
                         onClick = { selectedCategory = null },
-                        label = { Text("Tutti (${exercises.size})") },
+                        label = { Text("Tutti") },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = MaterialTheme.colorScheme.primary,
                             selectedLabelColor = MaterialTheme.colorScheme.onPrimary
                         ),
+                        border = null,
                         modifier = Modifier.height(48.dp)
                     )
                 }
                 items(ExerciseCategory.entries) { cat ->
-                    val count = exercises.count {
-                        if (cat == ExerciseCategory.IMPORTATI) it.isCustom || it.categoryEnum == cat
-                        else it.categoryEnum == cat
-                    }
                     FilterChip(
                         selected = selectedCategory == cat,
                         onClick = { selectedCategory = if (selectedCategory == cat) null else cat },
-                        label = { Text("${cat.label} ($count)") },
+                        label = { Text(cat.label) },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = MaterialTheme.colorScheme.primary,
                             selectedLabelColor = MaterialTheme.colorScheme.onPrimary
                         ),
+                        border = null,
                         modifier = Modifier.height(48.dp)
                     )
                 }
@@ -230,33 +212,17 @@ fun CatalogScreen(
 
         if (filteredExercises.isEmpty()) {
             item {
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    modifier = Modifier.fillMaxWidth()
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 40.dp),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Column(
-                        modifier = Modifier.padding(28.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.FitnessCenter,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(36.dp)
-                        )
-                        Text(
-                            text = "Nessun esercizio trovato",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = "Prova un'altra ricerca oppure importa un nuovo esercizio dalla sezione TikTok.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                    Text(
+                        text = "Nessun risultato",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         } else {
@@ -281,70 +247,51 @@ private fun ExerciseCatalogCard(
         Difficulty.AVANZATO -> MaterialTheme.colorScheme.tertiary
     }
     Surface(
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
             .testTag("exercise_card_${exercise.id}")
     ) {
         Row(
-            modifier = Modifier.padding(14.dp),
+            modifier = Modifier.padding(10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            ExerciseLiveMiniDemo(
+                exercise = exercise,
+                modifier = Modifier
+                    .size(66.dp)
+                    .testTag("exercise_mini_demo_${exercise.id}")
+            )
+            Spacer(modifier = Modifier.width(12.dp))
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    ForzaPillBadge(
-                        text = exercise.categoryEnum.label,
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                        contentColor = MaterialTheme.colorScheme.onSurface
-                    )
-                    ForzaPillBadge(
-                        text = exercise.difficultyEnum.label,
-                        containerColor = diffColor.copy(alpha = 0.14f),
-                        contentColor = diffColor
-                    )
-                    if (exercise.isCustom) {
-                        ForzaPillBadge(
-                            text = "Custom",
-                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                            contentColor = MaterialTheme.colorScheme.secondary
-                        )
-                    }
-                }
                 Text(
                     text = exercise.name,
                     style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = exercise.shortDescription,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "${exercise.primaryMuscles.joinToString(", ")}  •  ${exercise.defaultSets}x${exercise.defaultReps}",
-                    style = MaterialTheme.typography.labelMedium.copy(fontFamily = MonoFontFamily),
-                    color = MaterialTheme.colorScheme.primary,
+                    text = "${exercise.primaryMuscles.firstOrNull().orEmpty()}  •  ${exercise.defaultSets}×${exercise.defaultReps}",
+                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = MonoFontFamily),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
             Spacer(modifier = Modifier.width(8.dp))
-            Icon(
-                imageVector = Icons.Rounded.ChevronRight,
-                contentDescription = "Apri tutorial",
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            Text(
+                text = exercise.difficultyEnum.label.take(4).uppercase(),
+                style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFontFamily),
+                color = diffColor,
+                modifier = Modifier.padding(end = 6.dp)
             )
         }
     }

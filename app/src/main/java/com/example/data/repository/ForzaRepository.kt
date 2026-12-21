@@ -39,6 +39,14 @@ class ForzaRepository(
         profileStore.updateProfile(profile)
     }
 
+    suspend fun awardSetXp(deltaXp: Int, deltaSets: Int, categoryTag: String) {
+        profileStore.awardSetXp(deltaXp, deltaSets, categoryTag)
+    }
+
+    suspend fun awardWorkoutBonus(bonusXp: Int) {
+        profileStore.awardWorkoutBonus(bonusXp)
+    }
+
     suspend fun saveExercise(exercise: ExerciseEntity) {
         dao.insertExercise(exercise)
     }
