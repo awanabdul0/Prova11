@@ -45,13 +45,13 @@ android {
       isCrunchPngs = false
       isMinifyEnabled = false
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-      // Do not remove or modify this signingConfig assignment. It is necessary for building, installing,
-      // and updating your app in AI Studio.
+      // Do not remove or modify this signingConfig assignment. It is necessary for building,
+      // installing, and updating your app in AI Studio.
       signingConfig = signingConfigs.getByName("release")
     }
     debug {
-      // Do not remove or modify this signingConfig assignment. It is necessary for building, installing,
-      // and updating your app in AI Studio.
+      // Do not remove or modify this signingConfig assignment. It is necessary for building,
+      // installing, and updating your app in AI Studio.
       signingConfig = signingConfigs.getByName("debugConfig")
     }
   }
@@ -81,7 +81,7 @@ secrets {
 googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN }
 
 // Some unused dependencies are commented out below instead of being removed.
-// This makes it easy to add them back in, rather than deleting them.
+// This makes it easy to add them back instead of deleting them.
 dependencies {
   implementation(platform(libs.androidx.compose.bom))
   implementation(platform(libs.firebase.bom))
@@ -105,6 +105,7 @@ dependencies {
   // implementation(libs.androidx.navigation.compose)
   implementation(libs.androidx.room.ktx)
   implementation(libs.androidx.room.runtime)
+  implementation(libs.coil.compose)
   // implementation(libs.converter.moshi)
   implementation(libs.firebase.ai)
   // Uncomment to use Firestore:
